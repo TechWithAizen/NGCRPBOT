@@ -1,0 +1,17 @@
+{
+  "name": "ngcrp-mod-bot",
+  "version": "1.0.0",
+  "description": "Discord moderation bot for {!} NEW GEN CITY RP using Roblox Open Cloud v2",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.7"
+  }
+}
