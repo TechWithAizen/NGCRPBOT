@@ -91,6 +91,22 @@ export async function resolveRobloxUser(rawInput) {
 
 // --- Standard DataStore v2 helpers ---
 
+function stripNulls(val) {
+  if (Array.isArray(val)) {
+    return val.filter((v) => v !== null && v !== undefined).map(stripNulls);
+  }
+  if (val && typeof val === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (v !== null && v !== undefined) {
+        out[k] = stripNulls(v);
+      }
+    }
+    return out;
+  }
+  return val;
+}
+
 export async function getDataStoreEntry(storeName, entryKey) {
   const { universeId } = getConfig();
   const path = `/universes/${universeId}/data-stores/${encodeURIComponent(storeName)}/entries/${encodeURIComponent(entryKey)}`;
@@ -107,7 +123,7 @@ export async function setDataStoreEntry(storeName, entryKey, value) {
   const path = `/universes/${universeId}/data-stores/${encodeURIComponent(storeName)}/entries/${encodeURIComponent(entryKey)}?allowMissing=true`;
   const res = await cloudFetch(path, {
     method: 'PATCH',
-    body: JSON.stringify({ value }),
+    body: JSON.stringify({ value: stripNulls(value) }),
   });
   if (!res.ok) {
     throw new Error(`DataStore PATCH ${storeName}/${entryKey} failed (${res.status}): ${res.text}`);
