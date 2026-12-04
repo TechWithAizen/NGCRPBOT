@@ -11,8 +11,10 @@ import {
 import { commands } from './commands.js';
 import { formatDuration, parseDuration } from './duration.js';
 import {
+  accessGms,
   checkPlayerStatus,
   comserve,
+  getLivePlayers,
   globalBan,
   resolveRobloxUser,
   serverBan,
@@ -144,10 +146,132 @@ client.on(Events.InteractionCreate, async (interaction) => {
   await interaction.deferReply();
 
   try {
+    const cmd = interaction.commandName;
+
+    if (cmd === 'players') {
+      const searchRaw = (interaction.options.getString('search') || '').trim().toLowerCase();
+      const { servers, serverCount, totalPlayers } = await getLivePlayers();
+
+      const embed = new EmbedBuilder()
+        .setTitle('Live In-Game Players')
+        .setColor(0x3498db)
+        .setFooter({ text: 'NEW GEN CITY RP • Updates every ~20s & on join/leave' })
+        .setTimestamp();
+
+      if (serverCount === 0) {
+        embed.setDescription(
+          'No active live servers reporting right now.\n*(Make sure the latest Studio changes are published to Roblox and at least 1 server is running.)*'
+        );
+        await interaction.editReply({ embeds: [embed] });
+        return;
+      }
+
+      let matchedTotal = 0;
+      const fields = [];
+
+      servers.forEach((srv, idx) => {
+        const filtered = searchRaw
+          ? srv.players.filter((p) => {
+              const name = String(p.name || '').toLowerCase();
+              const disp = String(p.displayName || '').toLowerCase();
+              const team = String(p.team || '').toLowerCase();
+              const uid = String(p.userId || '');
+              return (
+                name.includes(searchRaw) ||
+                disp.includes(searchRaw) ||
+                team.includes(searchRaw) ||
+                uid.includes(searchRaw)
+              );
+            })
+          : srv.players;
+
+        matchedTotal += filtered.length;
+        if (searchRaw && filtered.length === 0) return;
+
+        const shortId = srv.serverId.length > 8 ? srv.serverId.slice(0, 8) : srv.serverId;
+        const lines = filtered.map((p) => {
+          const disp = p.displayName && p.displayName !== p.name ? `${p.displayName} (@${p.name})` : p.name;
+          const teamTag = p.team && p.team !== 'None' ? ` • \`${p.team}\`` : '';
+          return `• **${disp}** (\`${p.userId}\`)${teamTag}`;
+        });
+
+        let value = lines.length > 0 ? lines.join('\n') : '*No players*';
+        if (value.length > 1000) {
+          const shown = [];
+          let len = 0;
+          for (const line of lines) {
+            if (len + line.length + 1 > 940) break;
+            shown.push(line);
+            len += line.length + 1;
+          }
+          value = `${shown.join('\n')}\n*...and ${lines.length - shown.length} more*`;
+        }
+
+        fields.push({
+          name: `Server #${idx + 1} (\`${shortId}\`) — ${srv.players.length}/${srv.maxPlayers || '?'}`,
+          value,
+          inline: false,
+        });
+      });
+
+      embed.setDescription(
+        searchRaw
+          ? `Found **${matchedTotal}** player(s) matching \`${searchRaw}\` across **${serverCount}** live server(s) (**${totalPlayers}** total online).`
+          : `**${totalPlayers}** player(s) online across **${serverCount}** live server(s).`
+      );
+
+      if (fields.length > 0) {
+        embed.addFields(fields.slice(0, 20));
+      } else if (searchRaw) {
+        embed.addFields({ name: 'Results', value: `No online players matched \`${searchRaw}\`.`, inline: false });
+      }
+
+      await interaction.editReply({ embeds: [embed] });
+      return;
+    }
+
     const playerInput = interaction.options.getString('player', true);
     const target = await resolveRobloxUser(playerInput);
     const staff = getStaffLabel(interaction);
-    const cmd = interaction.commandName;
+
+    if (cmd === 'accessgms') {
+      const subAction = interaction.options.getString('action', true);
+      const groupId = Number(interaction.options.getString('gang', true));
+      const rank = interaction.options.getString('rank') || 'Godfather';
+
+      const { delivery, gang, rank: appliedRank } = await accessGms({
+        subAction,
+        userId: target.userId,
+        username: target.username,
+        groupId,
+        rank,
+        staff,
+      });
+
+      const isGive = subAction === 'give';
+      const embed = buildEmbed({
+        title: isGive ? 'GMS Access Granted' : 'GMS Access Revoked',
+        color: isGive ? 0x2ecc71 : 0xe67e22,
+        target,
+        staffInteraction: interaction,
+        delivery,
+        fields: [
+          { name: 'Gang', value: `${gang.name} (\`${gang.groupId}\`)`, inline: true },
+          { name: 'Assigned Rank', value: `\`${appliedRank}\``, inline: true },
+          {
+            name: 'Reminder',
+            value: isGive
+              ? 'Player must also be a member of the Roblox group to open `/gms` in-game.'
+              : 'Player\'s `/gms` access was removed and their gang rank was reset to `Member`.',
+            inline: false,
+          },
+        ],
+      });
+
+      await interaction.editReply({ embeds: [embed] });
+      await sendModLog(client, embed);
+      return;
+    }
 
     if (cmd === 'globalban') {
       const reason = interaction.options.getString('reason', true);

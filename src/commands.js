@@ -1,4 +1,5 @@
 import { SlashCommandBuilder } from 'discord.js';
+import { ACCESS_GMS_RANKS, GANGS } from './roblox.js';
 
 export const commands = [
   new SlashCommandBuilder()
@@ -119,5 +120,59 @@ export const commands = [
         .setName('player')
         .setDescription('Roblox username or UserId')
         .setRequired(true)
+    ),
+
+  new SlashCommandBuilder()
+    .setName('players')
+    .setDescription('List all players currently in-game across live servers.')
+    .addStringOption((opt) =>
+      opt
+        .setName('search')
+        .setDescription('Optional filter by username, display name, or team')
+        .setRequired(false)
+    ),
+
+  new SlashCommandBuilder()
+    .setName('accessgms')
+    .setDescription('Give or revoke in-game /gms access for a player (live + DataStore).')
+    .addStringOption((opt) =>
+      opt
+        .setName('action')
+        .setDescription('Give or Revoke /gms access')
+        .setRequired(true)
+        .addChoices(
+          { name: 'Give Access', value: 'give' },
+          { name: 'Revoke Access', value: 'revoke' }
+        )
+    )
+    .addStringOption((opt) =>
+      opt
+        .setName('player')
+        .setDescription('Roblox username or UserId')
+        .setRequired(true)
+    )
+    .addStringOption((opt) =>
+      opt
+        .setName('gang')
+        .setDescription('Select the gang')
+        .setRequired(true)
+        .addChoices(
+          ...GANGS.map((g) => ({
+            name: g.name,
+            value: String(g.groupId),
+          }))
+        )
+    )
+    .addStringOption((opt) =>
+      opt
+        .setName('rank')
+        .setDescription('GMS rank when giving access (default: Godfather)')
+        .setRequired(false)
+        .addChoices(
+          ...ACCESS_GMS_RANKS.map((r) => ({
+            name: r,
+            value: r,
+          }))
+        )
     ),
 ].map((cmd) => cmd.toJSON());
