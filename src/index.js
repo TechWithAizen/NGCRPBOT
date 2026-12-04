@@ -243,6 +243,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         subAction,
         userId: target.userId,
         username: target.username,
+        displayName: target.displayName,
         groupId,
         rank,
         staff,

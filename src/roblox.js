@@ -25,6 +25,7 @@ export const GANGS = [
   { name: 'Nexus 404', groupId: 821868192 },
   { name: 'Mafia Cartel', groupId: 812890454 },
   { name: 'One Tap Gang', groupId: 201643050 },
+  { name: 'WSC', groupId: 757707102 },
 ];
 
 export const ACCESS_GMS_RANKS = ['Godfather', 'Underboss', 'Consigliere', 'Supremo'];
@@ -413,7 +414,7 @@ export async function getLivePlayers() {
   };
 }
 
-export async function accessGms({ subAction, userId, username, groupId, rank, staff }) {
+export async function accessGms({ subAction, userId, username, displayName, groupId, rank, staff }) {
   const action = String(subAction || 'give').toLowerCase();
   const gang = GANGS.find((g) => g.groupId === Number(groupId));
   if (!gang) {
@@ -423,6 +424,7 @@ export async function accessGms({ subAction, userId, username, groupId, rank, st
   const cleanRank = ACCESS_GMS_RANKS.includes(rank) ? rank : 'Godfather';
   const key = `gms_${userId}`;
   const gidStr = String(gang.groupId);
+  const uidStr = String(userId);
 
   const existing = (await getDataStoreEntry(GMS_STORE, key)) || {};
   const nextAccessGangs =
@@ -436,6 +438,9 @@ export async function accessGms({ subAction, userId, username, groupId, rank, st
 
   const prevGangEntry = nextGangs[gidStr] && typeof nextGangs[gidStr] === 'object' ? nextGangs[gidStr] : {};
   const keyRemoved = prevGangEntry.KeyRemoved === true;
+
+  const appliedRank = action === 'give' ? cleanRank : 'Member';
+  const hasGmsAccess = action === 'give';
 
   if (action === 'give') {
     nextAccessGangs[gidStr] = true;
@@ -456,6 +461,27 @@ export async function accessGms({ subAction, userId, username, groupId, rank, st
     Gangs: nextGangs,
   });
 
+  // Sync per-gang offline roster (gms_roster_<groupId>) used by in-game /gms and /accessgms panels
+  const rosterKey = `gms_roster_${gidStr}`;
+  const existingRoster = (await getDataStoreEntry(GMS_STORE, rosterKey)) || {};
+  const nextRoster =
+    typeof existingRoster === 'object' && !Array.isArray(existingRoster) ? { ...existingRoster } : {};
+  const shouldStoreInRoster = appliedRank !== 'Member' || keyRemoved || hasGmsAccess;
+
+  if (shouldStoreInRoster) {
+    nextRoster[uidStr] = {
+      UserId: userId,
+      Name: username || uidStr,
+      DisplayName: displayName || username || uidStr,
+      Rank: appliedRank,
+      KeyRemoved: keyRemoved,
+      HasGmsAccess: hasGmsAccess,
+    };
+  } else {
+    delete nextRoster[uidStr];
+  }
+  await setDataStoreEntry(GMS_STORE, rosterKey, nextRoster);
+
   const live = await publishModAction({
     action: 'accessgms',
     subAction: action,
@@ -466,5 +492,5 @@ export async function accessGms({ subAction, userId, username, groupId, rank, st
     staff,
   });
 
-  return { ...live, gang, rank: action === 'give' ? cleanRank : 'Member' };
+  return { ...live, gang, rank: appliedRank };
 }
